@@ -1,0 +1,58 @@
+{
+  "place": "none",
+  "title": "Pull request",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "PR: Mostrar u ocultar la columna de la PR",
+      "command": "layout.toggle",
+      "args": {
+        "id": "pr"
+      },
+      "group": "GitHub",
+      "words": "pull request columna panel toggle"
+    },
+    {
+      "title": "PR: Bandeja (mis PR y revisiones pedidas)",
+      "command": "pr-panel.inbox",
+      "group": "GitHub",
+      "words": "pull request bandeja inbox notificaciones revisar"
+    },
+    {
+      "title": "PR: Limpiar worktrees de ramas mergeadas",
+      "command": "pr-panel.cleanup",
+      "group": "GitHub",
+      "words": "worktree limpiar borrar mergeadas cleanup prune"
+    },
+    {
+      "title": "PR: Pedir revisión de Claude (/review)",
+      "command": "pr-panel.review",
+      "group": "GitHub",
+      "words": "pull request claude review comentar"
+    },
+    {
+      "title": "PR: Mergear",
+      "command": "pr-panel.merge",
+      "group": "GitHub",
+      "words": "pull request merge squash rebase"
+    },
+    {
+      "title": "PR: Actualizar",
+      "command": "pr-panel.refresh",
+      "group": "GitHub",
+      "words": "pull request reload"
+    },
+    {
+      "title": "PR: Abrir en GitHub",
+      "command": "pr-panel.open",
+      "group": "GitHub",
+      "words": "pull request browser web"
+    }
+  ],
+  "link_handlers": [
+    {
+      "kind": "url",
+      "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Written by Herdr.app into the mod folder for editors
+mod/gpui-kit.d.ts
+mod/jsconfig.json
+
+.DS_Store
