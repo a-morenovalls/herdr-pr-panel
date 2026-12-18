@@ -80,9 +80,7 @@ export const features = {
     if (pr.state !== "OPEN") return [];
     if (!this.reviewing) return [h_flex().child(this.button("pr-review-open", "Revisar…", () => { this.reviewing = true; this.reviewBox.focus(); }, { h: 24, px: 8, tip: "Aprobar, pedir cambios o comentar" }))];
     return [v_flex().gap(8)
-      .child(div().p(8).rounded(8).border_1().border_color(t.accent).bg(t.background).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(Textarea.new(this.reviewBox).w_full().text_size(12.5).text_color(t.foreground)))
+      .child(this.mdField(this.reviewBox, "review", { border: t.accent }))
       .child(h_flex().gap(6).flex_wrap()
         .child(this.button("pr-review-cancel", "Cancelar", () => { this.reviewing = false; this.reviewBox.blur(); }, { h: 24, px: 8 }))
         .child(div().flex_1())
@@ -755,7 +753,7 @@ export const features = {
     out.push(
       field("Título", box(Input.new(c.title).w_full().text_size(13).text_color(t.foreground))),
       field("Base", box(Input.new(c.base).w_full().text_size(12.5).font_family(this.mono).text_color(t.foreground))),
-      field("Descripción", box(Textarea.new(c.body).w_full().text_size(12.5).font_family(this.mono).text_color(t.foreground))),
+      field("Descripción", this.mdField(c.body, "create", { mono: true, previewH: 400 })),
       h_flex().id("pr-create-draft").gap(6).items_center().text_size(12).cursor_pointer().text_color(t.muted)
         .on_click((_e, cx) => { c.draft = !c.draft; cx.notify(); })
         .child(div().text_color(c.draft ? t.accent : t.dim).child(c.draft ? "☑" : "☐")).child("Crear como borrador"),

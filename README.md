@@ -30,6 +30,9 @@ app, no como una terminal. Todo pasa por el CLI [`gh`](https://cli.github.com) c
   ```` ```suggestion ```` con un clic.
 - **Responder en la conversación**: los comentarios y reviews generales no tienen hilos en
   GitHub, así que «Responder» publica un comentario nuevo que cita el original y menciona a su autor.
+  El panel reconoce esas citas y muestra las respuestas anidadas bajo el comentario que contestan.
+- **Editor Markdown**: comentarios, respuestas, reviews, descripción y nueva PR tienen barra de formato
+  (negrita, cursiva, tachado, código, cita, listas, enlace) y vista previa en vivo, que se puede ocultar.
 - **Checks**: log del job fallido dentro del panel, re-ejecutar fallidos y un bucle
   **«arréglalo hasta que pase»** con el agente.
 - **Archivos** cambiados, que se abren en el diff o en el editor de Herdr.

@@ -35,6 +35,7 @@ export default class PrStatus extends View {
     this.note = null; this.where = null; this.key = null; this.loadedAt = 0; this.seq = 0;
     this.open = new Set(); this.replyTo = null; this.replyQuote = null; this.editing = false; this.picker = null; this.confirm = null;
     this.typing = 0;
+    this.mdPreview = localStorage.getItem("mdPreview") !== "0";
     this.handle = cx.focus_handle();
 
     this.commentBox = this.textarea("Escribe un comentario… (⌘⏎ para enviar)", (cx) => this.sendComment(cx));
@@ -96,6 +97,7 @@ export default class PrStatus extends View {
     s.on("submit", (e, cx) => { if (e?.secondary) { submit(cx); cx.notify(); } });
     s.on("focus", (_e, cx) => { this.typing++; cx.notify(); });
     s.on("blur", (_e, cx) => { this.typing = Math.max(0, this.typing - 1); cx.notify(); });
+    s.on("change", (_e, cx) => cx.notify());
     return s;
   }
 
@@ -425,6 +427,34 @@ export default class PrStatus extends View {
       .child(label);
   }
 
+  // A Markdown textarea: format bar, the text, and a live preview of what GitHub will show.
+  mdField(s, key, o = {}) {
+    const t = this.t;
+    const tool = (id, label, tip, fn) => this.button(`md-${key}-${id}`, label, () => { fn(); s.focus(); }, { h: 22, px: 7, tip, always: true });
+    const v = s.value();
+    return v_flex().gap(6)
+      .child(h_flex().gap(4).items_center().flex_wrap()
+        .child(tool("b", "B", "Negrita", () => mdWrap(s, "**", "**", "texto")))
+        .child(tool("i", "I", "Cursiva", () => mdWrap(s, "_", "_", "texto")))
+        .child(tool("s", "S", "Tachado", () => mdWrap(s, "~~", "~~", "texto")))
+        .child(tool("c", "</>", "Código", () => mdWrap(s, "`", "`", "código")))
+        .child(tool("k", "```", "Bloque de código", () => mdWrap(s, "```\n", "\n```", "código", true)))
+        .child(tool("q", "❝", "Cita", () => mdLines(s, () => "> ")))
+        .child(tool("ul", "•", "Lista", () => mdLines(s, () => "- ")))
+        .child(tool("ol", "1.", "Lista numerada", () => mdLines(s, (i) => `${i + 1}. `)))
+        .child(tool("a", "🔗", "Enlace", () => mdWrap(s, "[", "](https://)", "texto")))
+        .child(div().flex_1())
+        .child(this.button(`md-${key}-prev`, this.mdPreview ? "Ocultar vista previa" : "Vista previa",
+          () => { this.mdPreview = !this.mdPreview; localStorage.setItem("mdPreview", this.mdPreview ? "1" : "0"); }, { h: 22, px: 7, always: true })))
+      .child(div().p(8).rounded(8).border_1().border_color(o.border ?? t.border).bg(t.background).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(Textarea.new(s).w_full().text_size(12.5).when(Boolean(o.mono), (e) => e.font_family(this.mono)).text_color(t.foreground)))
+      .when(this.mdPreview && Boolean(v.trim()), (e) => e.child(v_flex().gap(4)
+        .child(div().text_size(10.5).font_semibold().text_color(t.dim).child("VISTA PREVIA"))
+        .child(div().id(`md-${key}-pv`).max_h(o.previewH ?? 240).overflow_y_scroll().p(10).rounded(8).border_1().border_color(t.border).bg(t.surface)
+          .child(TextView.markdown(`md-${key}-pvmd`, cleanMarkdown(v)).text_size(12.5).on_link_click((url, cx) => this.openUrl(url, cx))))));
+  }
+
   iconButton(id, glyph, tip, onClick) {
     const t = this.t;
     return div().id(id).flex_none().size(26).flex().items_center().justify_center().rounded(6).text_color(t.muted).text_size(14)
@@ -739,8 +769,7 @@ export default class PrStatus extends View {
           .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child("EDITANDO DESCRIPCIÓN"))
           .child(this.button("pr-body-cancel", "Cancelar", () => { this.editing = false; this.bodyBox.blur(); }))
           .child(this.button("pr-body-save", "Guardar", (cx) => this.saveBody(cx), { kind: "solid" })),
-        div().p(10).rounded(8).border_1().border_color(this.typing ? t.accent : t.border).bg(t.surface).cursor_text()
-          .child(Textarea.new(this.bodyBox).w_full().text_size(12.5).font_family(this.mono).text_color(t.foreground)),
+        this.mdField(this.bodyBox, "body", { mono: true, border: this.typing ? t.accent : t.border, previewH: 600 }),
         div().text_size(11.5).text_color(t.dim).child("⌘⏎ guarda · Markdown de GitHub"),
       ];
     }
@@ -769,11 +798,11 @@ export default class PrStatus extends View {
     if (!shown.length) out.push(div().text_size(12).text_color(t.dim).child(pr.threads.length ? "Todos los hilos están resueltos." : "No hay comentarios de revisión en el código."));
     out.push(...shown.map((x) => this.thread(x)));
 
-    const convo = [
+    const convo = nestReplies([
       ...pr.comments.map((c) => ({ kind: "comment", at: c.createdAt, c })),
       ...pr.reviews.filter((r) => r.body.trim() || r.state === "APPROVED" || r.state === "CHANGES_REQUESTED")
         .map((r) => ({ kind: "review", at: r.submittedAt, c: r })),
-    ].sort((a, b) => a.at.localeCompare(b.at));
+    ].sort((a, b) => a.at.localeCompare(b.at)));
     out.push(div().pt(6).text_size(11).font_semibold().text_color(t.muted).child(`CONVERSACIÓN · ${convo.length}`));
     if (!convo.length) out.push(div().text_size(12).text_color(t.dim).child("Nadie ha comentado todavía."));
     out.push(...convo.map((x) => this.conversationItem(x)));
@@ -830,10 +859,11 @@ export default class PrStatus extends View {
       .when(Boolean(thread), (e) => { const b = this.suggestionButtons(thread, c, key); return b ? e.child(b) : e; });
   }
 
-  conversationItem({ kind, c }) {
+  conversationItem({ kind, c, replies = [] }) {
     const t = this.t, pr = this.pr;
     const review = kind === "review" ? REVIEW_STATE[c.state] : null;
-    const key = `c:${c.id}`, replying = this.replyTo === key;
+    const key = `c:${c.id}`;
+    const replying = this.replyTo === key || replies.some((r) => this.replyTo === `c:${r.c.id}`);
     return v_flex().gap(6).p(10).rounded(10).border_1().border_color(t.border).bg(t.surface)
       .child(h_flex().gap(6).items_center().text_size(12)
         .child(div().min_w(0).flex_shrink_1().truncate().font_semibold().child(`@${c.author}`))
@@ -846,7 +876,24 @@ export default class PrStatus extends View {
         .child(this.button(`pr-copen-${c.id}`, "↗", (cx) => this.openUrl(c.url, cx), { h: 22, px: 7, always: true, tip: "Abrir en GitHub" })))
       .when(Boolean(c.body.trim()), (e) => e.child(TextView.markdown(`md-c-${c.id}`, cleanMarkdown(c.body)).selectable(true).text_size(12.5)
         .on_link_click((url, cx) => this.openUrl(url, cx))))
+      .when(replies.length > 0, (e) => e.child(v_flex().gap(10).mt(2).pl(12).border_l(2).border_color(tint(t.accent, 0.5))
+        .children(replies.map((r) => this.nestedReply(r, c)))))
       .when(replying, (e) => e.child(this.replyComposer()));
+  }
+
+  nestedReply({ c, parent }, root) {
+    const t = this.t, key = `c:${c.id}`, body = stripQuoteHeader(c.body);
+    return v_flex().gap(4)
+      .child(h_flex().gap(6).items_center().text_size(12)
+        .child(div().text_color(t.dim).child("↳"))
+        .child(div().min_w(0).flex_shrink_1().truncate().font_semibold().child(`@${c.author}`))
+        .when(parent.c.id !== root.id, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.dim).child(`a @${parent.c.author}`)))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(ago(c.createdAt)))
+        .when(this.replyTo !== key, (e) => e.child(this.button(`pr-creply-${c.id}`, "Responder", () => this.startReply(key, c), { h: 22, px: 7 })))
+        .child(this.button(`pr-copen-${c.id}`, "↗", (cx) => this.openUrl(c.url, cx), { h: 22, px: 7, always: true, tip: "Abrir en GitHub" })))
+      .child(body.trim()
+        ? TextView.markdown(`md-c-${c.id}`, cleanMarkdown(body)).selectable(true).text_size(12.5).on_link_click((url, cx) => this.openUrl(url, cx))
+        : div().text_size(12).text_color(t.dim).child("(sin texto)"));
   }
 
   replyComposer() {
@@ -854,9 +901,7 @@ export default class PrStatus extends View {
     return v_flex().gap(6)
       .when(Boolean(q), (e) => e.child(div().text_size(11.5).text_color(t.dim).truncate()
         .child(`Cita a @${q.author}: ${quoteText(q.body).replace(/\s+/g, " ") || "(sin texto)"}`)))
-      .child(div().p(8).rounded(8).border_1().border_color(t.accent).bg(t.background).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(Textarea.new(this.replyBox).w_full().text_size(12.5).text_color(t.foreground)))
+      .child(this.mdField(this.replyBox, "reply", { border: t.accent }))
       .child(h_flex().gap(6).justify_end()
         .child(this.button("pr-reply-cancel", "Cancelar", () => { this.replyTo = null; this.replyQuote = null; this.replyBox.blur(); }, { h: 24, px: 8 }))
         .child(this.button("pr-reply-send", "Responder", (cx) => this.sendReply(cx), { h: 24, px: 8, kind: "solid" })));
@@ -865,9 +910,7 @@ export default class PrStatus extends View {
   composer() {
     const t = this.t;
     return v_flex().flex_none().gap(8).px(14).py(10).border_t(1).border_color(t.border).bg(t.surface)
-      .child(div().p(8).rounded(8).border_1().border_color(t.border).bg(t.background).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(Textarea.new(this.commentBox).w_full().text_size(12.5).text_color(t.foreground)))
+      .child(this.mdField(this.commentBox, "comment", { previewH: 200 }))
       .child(h_flex().gap(6).items_center()
         .child(div().flex_1().text_size(11.5).text_color(t.dim).child("Comentario en la conversación de la PR"))
         .child(this.button("pr-comment-send", "Comentar", (cx) => this.sendComment(cx), { kind: "solid" })));
@@ -948,6 +991,56 @@ function agentName(a) {
 
 // GitHub bodies carry HTML comments (templates) and images the view can't load.
 const ALERTS = { NOTE: "ℹ️ Nota", TIP: "💡 Consejo", IMPORTANT: "❗ Importante", WARNING: "⚠️ Aviso", CAUTION: "🛑 Cuidado" };
+
+// Wraps the selection (or a placeholder, left selected) in Markdown markers.
+function mdWrap(s, pre, post, placeholder, block = false) {
+  const v = s.value(), { start, end } = s.selected_range();
+  const sel = v.slice(start, end) || placeholder;
+  const lead = block && start > 0 && v[start - 1] !== "\n" ? "\n" : "";
+  s.replace(`${lead}${pre}${sel}${post}`);
+  const from = start + lead.length + pre.length;
+  s.set_selected_range({ start: from, end: from + sel.length });
+}
+
+// Prefixes every line the selection touches (quotes, lists).
+function mdLines(s, prefix) {
+  const v = s.value(), { start, end } = s.selected_range();
+  const from = start > 0 ? v.lastIndexOf("\n", start - 1) + 1 : 0;
+  let to = v.indexOf("\n", Math.max(end, from)); if (to < 0) to = v.length;
+  const out = v.slice(from, to).split("\n").map((l, i) => `${prefix(i)}${l}`).join("\n");
+  s.set_selected_range({ start: from, end: to });
+  s.replace(out);
+  s.set_selected_range({ start: from + out.length, end: from + out.length });
+}
+
+// Quote replies (see quoteReply) name the comment they answer by URL: hang them under it.
+const REPLY_HEAD = /^\s*>\s*@[\w-]+(?:\[bot\])? (?:escribió|wrote) \(\[(?:ver|view)\]\(([^)\s]+)\)\):[^\n]*\n?/;
+const anchor = (url) => String(url ?? "").split("#")[1] ?? url;
+
+function nestReplies(items) {
+  const byAnchor = new Map(items.map((x) => [anchor(x.c.url), x]));
+  for (const x of items) {
+    const m = REPLY_HEAD.exec(x.c.body ?? "");
+    const parent = m && byAnchor.get(anchor(m[1]));
+    if (!parent || parent === x || parent.at > x.at) continue;
+    let root = parent;
+    for (let i = 0; root.root && i < 50; i++) root = root.root;
+    if (root === x) continue;
+    x.root = root; x.parent = parent;
+  }
+  for (const x of items) if (x.root) (x.root.replies ??= []).push(x);
+  return items.filter((x) => !x.root);
+}
+
+// A nested reply's own text: its quote of the parent goes, the thread already shows it.
+function stripQuoteHeader(body) {
+  const s = String(body ?? "");
+  if (!REPLY_HEAD.test(s)) return s;
+  const lines = s.split("\n");
+  let i = 0;
+  while (i < lines.length && /^\s*>/.test(lines[i])) i++;
+  return lines.slice(i).join("\n").trim();
+}
 
 // First paragraph-ish of a comment, without HTML comments, quotes or code fences, for a quote reply.
 function quoteText(s) {
