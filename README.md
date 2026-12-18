@@ -28,6 +28,8 @@ app, no como una terminal. Todo pasa por el CLI [`gh`](https://cli.github.com) c
   bot de revisión.
 - **Hilos de revisión** con su diff: responder, resolver, ir al código, aplicar sugerencias
   ```` ```suggestion ```` con un clic.
+- **Responder en la conversación**: los comentarios y reviews generales no tienen hilos en
+  GitHub, así que «Responder» publica un comentario nuevo que cita el original y menciona a su autor.
 - **Checks**: log del job fallido dentro del panel, re-ejecutar fallidos y un bucle
   **«arréglalo hasta que pase»** con el agente.
 - **Archivos** cambiados, que se abren en el diff o en el editor de Herdr.

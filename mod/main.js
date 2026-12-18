@@ -33,13 +33,13 @@ export default class PrStatus extends View {
     this.hideResolved = localStorage.getItem("hideResolved") === "1";
     this.pr = null; this.noPr = null; this.error = null; this.loading = false; this.busy = null;
     this.note = null; this.where = null; this.key = null; this.loadedAt = 0; this.seq = 0;
-    this.open = new Set(); this.replyTo = null; this.editing = false; this.picker = null; this.confirm = null;
+    this.open = new Set(); this.replyTo = null; this.replyQuote = null; this.editing = false; this.picker = null; this.confirm = null;
     this.typing = 0;
     this.handle = cx.focus_handle();
 
     this.commentBox = this.textarea("Escribe un comentario… (⌘⏎ para enviar)", (cx) => this.sendComment(cx));
     this.commentBox.set_auto_grow(2, 10);
-    this.replyBox = this.textarea("Responder al hilo… (⌘⏎ para enviar)", (cx) => this.sendReply(cx));
+    this.replyBox = this.textarea("Tu respuesta… (⌘⏎ para enviar)", (cx) => this.sendReply(cx));
     this.replyBox.set_auto_grow(2, 10);
     this.bodyBox = this.textarea("Descripción de la PR (Markdown)", (cx) => this.saveBody(cx));
     this.bodyBox.set_auto_grow(12, 40);
@@ -138,7 +138,7 @@ export default class PrStatus extends View {
       if (this.key) this.cache.set(this.key, { pr: this.pr, noPr: this.noPr, where: this.where });
       const seen = this.cache.get(key);
       this.key = key; this.pr = seen?.pr ?? null; this.noPr = seen?.noPr ?? null; this.where = seen?.where ?? null;
-      this.error = null; this.open.clear(); this.replyTo = null; this.editing = false; this.confirm = null; this.picker = null;
+      this.error = null; this.open.clear(); this.replyTo = null; this.replyQuote = null; this.editing = false; this.confirm = null; this.picker = null;
       if (seen) quiet = true;
     }
     if (!where.cwd) { this.error = "Esta pestaña no tiene ninguna terminal con carpeta"; cx.notify(); return; }
@@ -209,13 +209,23 @@ export default class PrStatus extends View {
   }
 
   sendReply(cx) {
-    const body = this.replyBox.value().trim(), id = this.replyTo;
-    if (!body || !id) return;
+    const body = this.replyBox.value().trim(), id = this.replyTo, quoted = this.replyQuote;
+    if (!body || !id || !this.pr) return;
+    const ref = this.pr.ref;
     this.act(cx, "Respondiendo…", "Respuesta publicada", async () => {
-      await gh.replyToThread(id, body, this.opts());
+      // Review threads have real replies; conversation comments and reviews don't on GitHub,
+      // so those become a new comment that quotes the original and mentions its author.
+      if (quoted) await gh.addComment(ref, `${quoteReply(quoted)}\n\n${body}`, this.opts());
+      else await gh.replyToThread(id, body, this.opts());
       this.replyBox.set_value("");
-      this.replyTo = null;
+      this.replyTo = null; this.replyQuote = null;
     });
+  }
+
+  startReply(id, quoted = null) {
+    this.replyTo = id; this.replyQuote = quoted;
+    this.replyBox.set_value("");
+    this.replyBox.focus();
   }
 
   resolve(t, cx) {
@@ -801,7 +811,7 @@ export default class PrStatus extends View {
       .children(x.comments.map((c, i) => this.commentBlock(c, `${x.id}-${i}`, x)))
       .when(this.replyTo === x.id, (e) => e.child(this.replyComposer()))
       .child(h_flex().gap(6).flex_wrap()
-        .when(this.replyTo !== x.id, (e) => e.child(this.button(`pr-reply-${x.id}`, "Responder", () => { this.replyTo = x.id; this.replyBox.set_value(""); this.replyBox.focus(); }, { h: 24, px: 8 })))
+        .when(this.replyTo !== x.id, (e) => e.child(this.button(`pr-reply-${x.id}`, "Responder", () => this.startReply(x.id), { h: 24, px: 8 })))
         .child(this.button(`pr-resolve-${x.id}`, x.resolved ? "Reabrir" : "Resolver", (cx) => this.resolve(x, cx), { h: 24, px: 8 }))
         .child(this.button(`pr-agent-${x.id}`, "Enviar al agente", (cx) => this.toAgent(cx, loc, prompts.threadPrompt(pr, x)), { h: 24, px: 8, always: true }))
         .when(this.localOk() && Boolean(x.path) && x.line != null, (e) => e.child(this.button(`pr-code-${x.id}`, "Ir al código", () => this.editFile(x.path, x.line), { h: 24, px: 8, always: true, tip: `${x.path}:${x.line}` })))
@@ -823,26 +833,32 @@ export default class PrStatus extends View {
   conversationItem({ kind, c }) {
     const t = this.t, pr = this.pr;
     const review = kind === "review" ? REVIEW_STATE[c.state] : null;
+    const key = `c:${c.id}`, replying = this.replyTo === key;
     return v_flex().gap(6).p(10).rounded(10).border_1().border_color(t.border).bg(t.surface)
       .child(h_flex().gap(6).items_center().text_size(12)
         .child(div().min_w(0).flex_shrink_1().truncate().font_semibold().child(`@${c.author}`))
         .when(Boolean(review), (e) => e.child(this.pill(review[1], review[2])))
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(ago(c.createdAt ?? c.submittedAt)))
+        .when(!replying, (e) => e.child(this.button(`pr-creply-${c.id}`, "Responder", () => this.startReply(key, c),
+          { h: 22, px: 7, tip: "Nuevo comentario que cita este y menciona a su autor" })))
         .child(this.button(`pr-cagent-${c.id}`, "Agente", (cx) => this.toAgent(cx, `comentario de @${c.author}`,
           kind === "review" ? prompts.reviewPrompt(pr, c) : prompts.commentPrompt(pr, c)), { h: 22, px: 7, always: true, tip: "Enviar al agente" }))
         .child(this.button(`pr-copen-${c.id}`, "↗", (cx) => this.openUrl(c.url, cx), { h: 22, px: 7, always: true, tip: "Abrir en GitHub" })))
       .when(Boolean(c.body.trim()), (e) => e.child(TextView.markdown(`md-c-${c.id}`, cleanMarkdown(c.body)).selectable(true).text_size(12.5)
-        .on_link_click((url, cx) => this.openUrl(url, cx))));
+        .on_link_click((url, cx) => this.openUrl(url, cx))))
+      .when(replying, (e) => e.child(this.replyComposer()));
   }
 
   replyComposer() {
-    const t = this.t;
+    const t = this.t, q = this.replyQuote;
     return v_flex().gap(6)
+      .when(Boolean(q), (e) => e.child(div().text_size(11.5).text_color(t.dim).truncate()
+        .child(`Cita a @${q.author}: ${quoteText(q.body).replace(/\s+/g, " ") || "(sin texto)"}`)))
       .child(div().p(8).rounded(8).border_1().border_color(t.accent).bg(t.background).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(Textarea.new(this.replyBox).w_full().text_size(12.5).text_color(t.foreground)))
       .child(h_flex().gap(6).justify_end()
-        .child(this.button("pr-reply-cancel", "Cancelar", () => { this.replyTo = null; this.replyBox.blur(); }, { h: 24, px: 8 }))
+        .child(this.button("pr-reply-cancel", "Cancelar", () => { this.replyTo = null; this.replyQuote = null; this.replyBox.blur(); }, { h: 24, px: 8 }))
         .child(this.button("pr-reply-send", "Responder", (cx) => this.sendReply(cx), { h: 24, px: 8, kind: "solid" })));
   }
 
@@ -932,6 +948,23 @@ function agentName(a) {
 
 // GitHub bodies carry HTML comments (templates) and images the view can't load.
 const ALERTS = { NOTE: "ℹ️ Nota", TIP: "💡 Consejo", IMPORTANT: "❗ Importante", WARNING: "⚠️ Aviso", CAUTION: "🛑 Cuidado" };
+
+// First paragraph-ish of a comment, without HTML comments, quotes or code fences, for a quote reply.
+function quoteText(s) {
+  const lines = String(s ?? "").replace(/<!--[\s\S]*?-->/g, "").replace(/```[\s\S]*?(```|$)/g, "").split("\n")
+    .map((l) => l.trimEnd()).filter((l) => !/^\s*>/.test(l));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  let text = lines.slice(0, 6).join("\n").trim();
+  if (text.length > 400) text = `${text.slice(0, 400).trimEnd()}…`;
+  else if (lines.slice(6).some((l) => l.trim())) text += " …";
+  return text;
+}
+
+function quoteReply(c) {
+  const text = quoteText(c.body);
+  const head = `> @${c.author} escribió${c.url ? ` ([ver](${c.url}))` : ""}:`;
+  return text ? `${head}\n>\n${text.split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n")}` : head;
+}
 
 function cleanMarkdown(s) {
   return String(s).replace(/<!--[\s\S]*?-->/g, "")

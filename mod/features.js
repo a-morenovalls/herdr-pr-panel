@@ -681,7 +681,7 @@ export const features = {
         .when(!done, (e) => e.child(h_flex().gap(6).flex_wrap()
           .child(this.button(`pr-ai-agent-${f.id}`, "Al agente", (cx) => this.toAgent(cx, `[${f.severity}] ${f.title}`, prompts.threadPrompt(pr, f.thread)), { h: 22, px: 7, always: true }))
           .child(this.button(`pr-ai-ignore-${f.id}`, "Ignorar", (cx) => this.resolve(f.thread, cx), { h: 22, px: 7, tip: "Resuelve el hilo sin cambios" }))
-          .child(this.button(`pr-ai-reply-${f.id}`, "Justificar", () => { this.setView("comments"); this.open.add(f.thread.id); this.replyTo = f.thread.id; this.replyBox.set_value(""); this.replyBox.focus(); }, { h: 22, px: 7 }))
+          .child(this.button(`pr-ai-reply-${f.id}`, "Justificar", () => { this.setView("comments"); this.open.add(f.thread.id); this.startReply(f.thread.id); }, { h: 22, px: 7 }))
           .when(this.localOk() && Boolean(f.thread.line), (e) => e.child(this.button(`pr-ai-code-${f.id}`, "Ir al código", () => this.editFile(f.thread.path, f.thread.line), { h: 22, px: 7, always: true }))))));
     }
     const open = st.open.length;
